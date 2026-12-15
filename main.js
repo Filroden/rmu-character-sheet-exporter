@@ -6,7 +6,53 @@ import { MODULE_ID, VALID_ACTOR_TYPES, buildSectionOptions, resolveLayoutPath, r
 
 Hooks.once("init", () => {
     console.log(`${MODULE_ID} | Initializing RMU Character Sheet Export`);
+    registerApi();
 });
+
+/* -------------------------------------------- */
+/* Public API                                   */
+/* -------------------------------------------- */
+
+/**
+ * Exposes a small public API on `game.modules.get("rmu-character-sheet-exporter").api` so other
+ * modules (for example a token HUD) can start an export without opening the actor sheet.
+ *
+ * The API is set during `init`, so callers should read it at `ready` or later. It is frozen so
+ * that another module cannot replace or wrap its functions for everyone else. Callers should
+ * check that a function exists before using it (`api?.exportActor`), because older versions of
+ * this module have no API at all.
+ */
+function registerApi() {
+    const thisModule = game.modules.get(MODULE_ID);
+    if (!thisModule) return;
+
+    thisModule.api = Object.freeze({ exportActor });
+}
+
+/**
+ * Opens the export dialogue for an actor, exactly as the "Export Sheet" button in the actor
+ * sheet header does, and downloads the file the user chooses.
+ *
+ * Actor types this module cannot export are refused here, because the header buttons are only
+ * ever added to sheets of valid types and so the shared export process does not check the type
+ * itself. The actor must still have a token on the current scene (the export process warns the
+ * user if it has not), since the RMU system only derives attacks and spells for placed tokens.
+ * For an unlinked token, pass the token's own synthetic actor (`token.actor`) so that the export
+ * shows that token's data rather than the base actor's.
+ *
+ * @param {Actor} actor  The actor to export.
+ * @returns {Promise<boolean>}  False if the actor is missing or of a type this module does not
+ *   export; true once the export process has run (whether or not the user saved a file).
+ */
+async function exportActor(actor) {
+    if (!VALID_ACTOR_TYPES.has(actor?.type)) {
+        console.warn(`${MODULE_ID} | exportActor: unsupported actor`, actor);
+        return false;
+    }
+
+    await startExportProcess(actor);
+    return true;
+}
 
 /* -------------------------------------------- */
 /* Application V1 Header Buttons                */
